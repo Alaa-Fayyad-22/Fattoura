@@ -1,3 +1,6 @@
+// Fattoura — split the bill
+// © 2026 Alaa Fayyad. All rights reserved.
+
 // "use client";
 
 // import React, { useState, useMemo, useRef } from "react";
@@ -838,7 +841,11 @@ export default function SplitTheBill() {
           </div>
         </Panel>
 
-        <div style={{ textAlign: "center", color: C.paper, opacity: 0.4, fontSize: 11, marginTop: 8 }}>nothing is saved · everything stays on this screen</div>
+        {/* <div style={{ textAlign: "center", color: C.paper, opacity: 0.4, fontSize: 11, marginTop: 8 }}>nothing is saved · everything stays on this screen</div> */}
+        <div style={{ textAlign: "center", color: C.paper, opacity: 0.4, fontSize: 11, marginTop: 6 }}>
+          <a href="/privacy" style={{ color: "inherit", textDecoration: "underline" }}>Privacy</a>
+          {" · "}Created by <a href="https://alaafayyad.vercel.app/" style={{ color: "inherit", textDecoration: "underline" }}>Alaa Fayyad</a>. All rights reserved.
+        </div>
       </div>
     </div>
   );

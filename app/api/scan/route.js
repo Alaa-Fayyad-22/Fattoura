@@ -1,4 +1,5 @@
 // app/api/scan/route.js
+// © 2026 Alaa Fayyad. All rights reserved.
 // -----------------------------------------------------------------------------
 // Server-side OCR endpoint.
 // The browser sends a receipt photo here; this code calls Gemini with your
