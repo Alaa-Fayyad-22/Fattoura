@@ -106,7 +106,11 @@ export default function SplitTheBill() {
       const printedTotal = Number(data.total) || 0;
       let disc = Number(data.discount) || 0; // fallback: a printed discount amount
       if (printedTotal > 0 && itemsSum > 0) disc = itemsSum - printedTotal;
-      if (Math.abs(disc) < 0.01) disc = 0;   // ignore rounding dust
+      // round to the currency's precision so we don't get 5.140000000000001
+      const decimals = data.currency === "USD" ? 2 : 0;
+      const f = Math.pow(10, decimals);
+      disc = Math.round(disc * f) / f;
+      if (Math.abs(disc) < (decimals ? 0.01 : 1)) disc = 0; // ignore rounding dust
       setDiscount(disc);
       setDiscountCcy(data.currency === "USD" ? "USD" : "LL");
       if (scanned.length) setItems(scanned);
