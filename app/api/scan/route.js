@@ -1,13 +1,9 @@
 // app/api/scan/route.js
-// © 2026 Alaa Fayyad. All rights reserved.
 // -----------------------------------------------------------------------------
-// Server-side OCR endpoint.
-// The browser sends a receipt photo here; this code calls Gemini with your
-// SECRET key and returns clean structured items. The key lives here on the
-// server and is never sent to the browser — that's the whole point of this file.
+// Server-side OCR endpoint. The browser sends a receipt photo; this calls Gemini
+// with your SECRET key and returns clean structured items + a discount + total.
 // -----------------------------------------------------------------------------
 
-// Tell Gemini exactly what shape we want back, so we get clean JSON every time.
 const SCHEMA = {
   type: "object",
   properties: {
@@ -18,49 +14,34 @@ const SCHEMA = {
         properties: {
           name: { type: "string" },
           quantity: { type: "integer" },
-          price: { type: "number" }, // the LINE TOTAL, as a plain number
+          price: { type: "number" },
         },
         required: ["name", "quantity", "price"],
       },
     },
+    discount: { type: "number" },
     total: { type: "number" },
     currency: { type: "string" },
   },
   required: ["items"],
 };
 
-// const PROMPT = `You are reading a restaurant receipt (likely from Lebanon).
-// Extract EVERY ordered line item, in order, exactly as printed.
-// For each item return:
-// - name: the item name as printed
-// - quantity: the count at the START of the line (use 1 if there is none)
-// - price: the LINE TOTAL shown on the right, as a plain number ONLY — strip any
-//   currency symbol, thousands separators, and trailing letters.
-//   Example: "623,000T" becomes 623000. "2,002,500T" becomes 2002500.
-// Also return "total" (the grand total in local currency if shown) and "currency".
-// Ignore the header, table number, date, VAT line, server name, and thank-you text.
-// Only return the real ordered items.`;
-
-const PROMPT = `You are reading a restaurant receipt (likely from Lebanon).
+const PROMPT = `You are reading a restaurant receipt (often from Lebanon).
 Extract EVERY ordered line item, in order, exactly as printed.
 
 For each item return:
 - name: the item name as printed
 - quantity: the count at the START of the line (use 1 if there is none)
-- price: the LINE TOTAL on the right, as a plain number ONLY — strip any currency
-  symbol, thousands separators, and trailing letters.
-  Example: "623,000T" -> 623000    "2,002,500T" -> 2002500    "7.10" -> 7.10
+- price: the item's LINE TOTAL as a plain number ONLY — strip currency symbols,
+  thousands separators, and trailing letters. ("639,000.00L" -> 639000, "7.10" -> 7.10)
 
-CURRENCY: a line may show the price in TWO currencies (a dollar amount like 7.10 and
-a lira amount like 639,000.00L). When both appear, ALWAYS use the US DOLLAR amount —
-the smaller number with a decimal point — and do this consistently for every item,
+CURRENCY: a line may show the price in TWO currencies (a US dollar amount like 7.10
+and a lira amount like 639,000.00L). When both appear, ALWAYS use the US DOLLAR amount
+— the smaller number with a decimal point — and do this consistently for every item,
 the discount, and the total. If only one currency is shown, use it.
 
 Do NOT return these as items: subtotal, total, tax, VAT, service charge, DISCOUNT,
 tip, change, item count, or any other summary line.
-
-Read every digit carefully. Do NOT drop, add, or round any digit. A price with a
-missing or extra zero is a serious error. Preserve the exact number of digits printed.
 
 Also return:
 - discount: the total amount SUBTRACTED from the bill by any discount line, as a
@@ -68,12 +49,9 @@ Also return:
 - total: the printed grand total as a plain number.
 - currency: "USD" or "LL" — the currency you used for the numbers above.
 
-VERIFY BEFORE ANSWERING: (sum of all item prices) minus discount should equal the
-printed total. If they do not match, re-examine the numbers — a mismatch is almost
-always one misread digit, usually a missing or extra zero — and fix them until it does.
-
-Ignore the header, table number, date, VAT line, server name, and thank-you text.
-Only return the real ordered items.`;
+CHECK before answering: (sum of all item prices) minus discount should equal the total.
+If it doesn't, re-examine the numbers — a mismatch is usually one misread digit.
+Read every digit carefully. Do not drop, add, or round any digit.`;
 
 export async function POST(req) {
   try {
@@ -81,10 +59,7 @@ export async function POST(req) {
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return Response.json(
-        { error: "GEMINI_API_KEY is not set. Add it to .env.local and restart." },
-        { status: 500 }
-      );
+      return Response.json({ error: "GEMINI_API_KEY is not set. Add it to .env.local and restart." }, { status: 500 });
     }
     if (!imageBase64) {
       return Response.json({ error: "No image received." }, { status: 400 });
@@ -116,10 +91,7 @@ export async function POST(req) {
 
     const data = await res.json();
     if (!res.ok) {
-      return Response.json(
-        { error: data?.error?.message || "The OCR request failed." },
-        { status: 500 }
-      );
+      return Response.json({ error: data?.error?.message || "The OCR request failed." }, { status: 500 });
     }
 
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
@@ -127,10 +99,7 @@ export async function POST(req) {
     try {
       parsed = JSON.parse(text);
     } catch {
-      return Response.json(
-        { error: "Could not read the receipt clearly. Try a sharper, flatter photo." },
-        { status: 502 }
-      );
+      return Response.json({ error: "Could not read the receipt clearly. Try a sharper, flatter photo." }, { status: 502 });
     }
 
     return Response.json(parsed);
