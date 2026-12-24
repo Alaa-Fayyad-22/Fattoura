@@ -456,7 +456,7 @@ const mono = { fontFamily: "ui-monospace, Menlo, monospace", fontVariantNumeric:
 const fmtLBP = (n) => Math.round(n).toLocaleString("en-US");
 const fmtUSD = (n, rate) => (n / rate).toFixed(2);
 
-// per-item currency rule: below 5,000 => US dollars, otherwise lira
+// per-item currency rule: below USD_MAX => US dollars, otherwise lira
 const USD_MAX = 1000;
 const itemIsUSD = (price) => price > 0 && price < USD_MAX;
 const itemToLL = (price, rate) => (itemIsUSD(price) ? price * rate : price); // value in LL
@@ -494,6 +494,8 @@ export default function SplitTheBill() {
   const [items, setItems] = useState(SEED_ITEMS);
   const [paidById, setPaidById] = useState({}); // personId -> { amount, ccy: "LL" | "USD" }
   const [tip, setTip] = useState(0);
+  const [discount, setDiscount] = useState(0);        // amount subtracted from the bill
+  const [discountCcy, setDiscountCcy] = useState("LL"); // "LL" | "USD"
   const [rate, setRate] = useState(89000);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState("");
@@ -521,6 +523,8 @@ export default function SplitTheBill() {
         qty: Number(it.quantity) || 1,
         sharers: [],
       }));
+      setDiscount(Number(data.discount) || 0);
+      setDiscountCcy(data.currency === "USD" ? "USD" : "LL");
       if (scanned.length) setItems(scanned);
       else setScanError("No items found. Try a sharper, flatter photo.");
     } catch (err) {
@@ -579,7 +583,7 @@ export default function SplitTheBill() {
       }));
     }));
 
-  // --- what each person OWES (each item converted to LL by its own currency) ---
+  // --- what each person OWES (items in LL, minus discount share, plus tip share) ---
   const summary = useMemo(() => {
     const subtotal = Object.fromEntries(people.map((p) => [p.id, 0]));
     let unassigned = 0, grand = 0;
@@ -590,14 +594,20 @@ export default function SplitTheBill() {
       const share = priceLL / it.sharers.length;
       for (const s of it.sharers) if (s in subtotal) subtotal[s] += share;
     }
+    // discount is spread across people in proportion to what each ordered
+    const baseAssigned = Object.values(subtotal).reduce((a, b) => a + b, 0);
+    const discountLL = discountCcy === "USD" ? discount * rate : discount;
     const tipPerPerson = people.length > 0 ? tip / people.length : 0;
     const totals = Object.fromEntries(
-      people.map((p) => [p.id, subtotal[p.id] + tipPerPerson])
+      people.map((p) => {
+        const discShare = baseAssigned > 0 ? (subtotal[p.id] / baseAssigned) * discountLL : 0;
+        return [p.id, subtotal[p.id] - discShare + tipPerPerson];
+      })
     );
-    return { totals, unassigned, grand };
-  }, [people, items, tip, rate]);
+    return { totals, unassigned, grand, discountLL };
+  }, [people, items, tip, rate, discount, discountCcy]);
 
-  const grandWithTip = summary.grand + Number(tip || 0);
+  const grandWithTip = summary.grand - summary.discountLL + Number(tip || 0);
 
   // --- balances + settlement (paid converted to LL via rate) ---
   const settlement = useMemo(() => {
@@ -725,10 +735,20 @@ export default function SplitTheBill() {
           </button>
         </Panel>
 
-        {/* tip + rate */}
+        {/* tip + discount + rate */}
         <Panel>
           <Row label="Tip / service (LL)">
             <input type="number" value={tip} onChange={(e) => setTip(Number(e.target.value))} style={{ ...numInput, ...mono }} />
+          </Row>
+          <Row label="Discount (−)">
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input type="number" placeholder="0" value={discount || ""} onChange={(e) => setDiscount(Number(e.target.value))}
+                style={{ ...numInput, width: 96, ...mono }} />
+              <button onClick={() => setDiscountCcy(discountCcy === "USD" ? "LL" : "USD")}
+                style={{ border: `1px solid ${C.line}`, background: "#fff", borderRadius: 8, padding: "5px 0", width: 42, fontSize: 12, fontWeight: 700, color: C.ink, cursor: "pointer" }}>
+                {discountCcy === "USD" ? "$" : "LL"}
+              </button>
+            </div>
           </Row>
           <Row label="Rate (LL per $1)">
             <input type="number" value={rate} onChange={(e) => setRate(Number(e.target.value) || 1)} style={{ ...numInput, ...mono }} />
@@ -832,6 +852,13 @@ export default function SplitTheBill() {
             </div>
           )}
 
+          {summary.discountLL > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 12, color: C.good }}>
+              <span>Discount applied</span>
+              <span style={mono}>−{fmtLBP(summary.discountLL)} LL ( −${fmtUSD(summary.discountLL, rate)} )</span>
+            </div>
+          )}
+
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 14, paddingTop: 12, borderTop: `2px solid ${C.ink}` }}>
             <span style={{ fontSize: 13, color: C.inkSoft }}>Grand total {tip > 0 ? "(incl. tip)" : ""}</span>
             <span style={{ textAlign: "right" }}>
@@ -841,7 +868,6 @@ export default function SplitTheBill() {
           </div>
         </Panel>
 
-        {/* <div style={{ textAlign: "center", color: C.paper, opacity: 0.4, fontSize: 11, marginTop: 8 }}>nothing is saved · everything stays on this screen</div> */}
         <div style={{ textAlign: "center", color: C.paper, opacity: 0.4, fontSize: 11, marginTop: 6 }}>
           <a href="/privacy" style={{ color: "inherit", textDecoration: "underline" }}>Privacy</a>
           {" · "}Created by <a href="https://alaafayyad.vercel.app/" style={{ color: "inherit", textDecoration: "underline" }}>Alaa Fayyad</a>. All rights reserved.

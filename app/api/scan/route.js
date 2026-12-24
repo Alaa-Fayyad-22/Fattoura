@@ -49,17 +49,29 @@ For each item return:
 - quantity: the count at the START of the line (use 1 if there is none)
 - price: the LINE TOTAL on the right, as a plain number ONLY — strip any currency
   symbol, thousands separators, and trailing letters.
-  Example: "623,000T" -> 623000    "2,002,500T" -> 2002500
+  Example: "623,000T" -> 623000    "2,002,500T" -> 2002500    "7.10" -> 7.10
+
+CURRENCY: a line may show the price in TWO currencies (a dollar amount like 7.10 and
+a lira amount like 639,000.00L). When both appear, ALWAYS use the US DOLLAR amount —
+the smaller number with a decimal point — and do this consistently for every item,
+the discount, and the total. If only one currency is shown, use it.
+
+Do NOT return these as items: subtotal, total, tax, VAT, service charge, DISCOUNT,
+tip, change, item count, or any other summary line.
 
 Read every digit carefully. Do NOT drop, add, or round any digit. A price with a
 missing or extra zero is a serious error. Preserve the exact number of digits printed.
 
-VERIFY BEFORE ANSWERING: the receipt prints a grand TOTAL. Add up all the line-item
-prices you extracted and compare that sum to the printed total. If they do not match,
-re-examine the prices — a mismatch is almost always one misread digit, usually a
-missing or extra zero — and fix them until the sum equals the printed total.
+Also return:
+- discount: the total amount SUBTRACTED from the bill by any discount line, as a
+  POSITIVE number (0 if there is no discount). Follow the same currency rule.
+- total: the printed grand total as a plain number.
+- currency: "USD" or "LL" — the currency you used for the numbers above.
 
-Also return "total" (the printed grand total as a plain number) and "currency".
+VERIFY BEFORE ANSWERING: (sum of all item prices) minus discount should equal the
+printed total. If they do not match, re-examine the numbers — a mismatch is almost
+always one misread digit, usually a missing or extra zero — and fix them until it does.
+
 Ignore the header, table number, date, VAT line, server name, and thank-you text.
 Only return the real ordered items.`;
 
